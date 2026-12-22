@@ -1,15 +1,5 @@
 
-import { auth, db } from "./firebase.js";
-
-import {
-    collection,
-    doc,
-    writeBatch,
-    serverTimestamp
-} from "https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js";
-
-import { onAuthStateChanged } from
-"https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js";
+import { API, apiRequest } from "./api.js";
 
 const form = document.getElementById("report-form");
 const message = document.getElementById("form-message");
@@ -19,6 +9,9 @@ const imageInput = document.getElementById("item-image");
 const fileName = document.getElementById("file-name");
 
 let currentUser = null;
+
+// يحتفظ بالبلاغ الذي تم إنشاؤه إذا فشل رفع صورته
+let pendingImageReportId = null;
 
 // =====================================
 // LOGIN REQUIRED NOTICE
@@ -66,10 +59,7 @@ function createLoginNotice() {
     `;
 
     const loginLink = document.createElement("a");
-
-    // حفظ صفحة الإبلاغ كوجهة للعودة بعد تسجيل الدخول
     loginLink.href = "auth.html?redirect=report.html";
-
     loginLink.textContent = "تسجيل الدخول أو إنشاء حساب";
 
     loginLink.style.cssText = `
@@ -97,7 +87,6 @@ const loginNotice = createLoginNotice();
 // AUTHENTICATION CHECK
 // =====================================
 
-// إخفاء النموذج قبل التحقق من حالة الحساب
 if (form) {
     form.hidden = true;
 
@@ -108,25 +97,31 @@ if (form) {
     }
 }
 
-// التحقق من حالة تسجيل الدخول
-onAuthStateChanged(auth, (user) => {
-    currentUser = user;
+async function checkAuthentication() {
+    try {
+        const result = await apiRequest(API.users, "/me");
+
+        if (!result.authenticated || !result.user) {
+            currentUser = null;
+        } else {
+            currentUser = result.user;
+        }
+
+    } catch (error) {
+        console.error("Authentication check error:", error);
+        currentUser = null;
+    }
 
     if (!form) return;
 
-    if (user) {
+    if (currentUser) {
         form.hidden = false;
         loginNotice.hidden = true;
-
-        console.log("Authenticated user:", user.uid);
-
     } else {
         form.hidden = true;
         loginNotice.hidden = false;
-
-        console.log("Login required before creating a report.");
     }
-});
+}
 
 // =====================================
 // IMAGE FILE NAME
@@ -138,6 +133,34 @@ if (imageInput && fileName) {
             ? this.files[0].name
             : "لم يتم اختيار صورة";
     });
+}
+
+// =====================================
+// UPLOAD REPORT IMAGE
+// =====================================
+
+async function uploadReportImage(reportId, image) {
+    const imageFormData = new FormData();
+    imageFormData.append("image", image);
+
+    const response = await fetch(
+        `${API.reports}/reports/${reportId}/image`,
+        {
+            method: "POST",
+            credentials: "include",
+            body: imageFormData
+        }
+    );
+
+    const data = await response.json().catch(() => null);
+
+    if (!response.ok) {
+        throw new Error(
+            data?.detail || "تعذر رفع الصورة"
+        );
+    }
+
+    return data;
 }
 
 // =====================================
@@ -153,71 +176,76 @@ if (form) {
             message.style.color = "";
         }
 
-        // التحقق من تسجيل الدخول قبل النشر
         if (!currentUser) {
             form.hidden = true;
             loginNotice.hidden = false;
             return;
         }
 
-        const user = currentUser;
-        const formData = new FormData(form);
+        const selectedImage = imageInput?.files?.[0] || null;
 
-        const allowEmailContact =
-            formData.get("allowEmailContact") === "on";
-
-        if (allowEmailContact && !user.email) {
+        // لو عندنا بلاغ سابق ينتظر رفع الصورة،
+        // نكمل عليه بدل إنشاء بلاغ جديد.
+        if (pendingImageReportId && !selectedImage) {
             message.textContent =
-                "تعذر العثور على بريد حسابك. سجلي الدخول مرة أخرى.";
+                "البلاغ تم إنشاؤه بالفعل. اختاري الصورة مرة أخرى لإكمال رفعها.";
 
             message.style.color = "#c0392b";
             return;
         }
 
-        const report = {
-            type: formData.get("reportType"),
-            itemName: formData.get("itemName").trim(),
-            category: formData.get("category"),
-            reportDate: formData.get("reportDate"),
-            description: formData.get("description").trim(),
-            location: formData.get("location"),
-            status: "active",
-            ownerUid: user.uid,
-            createdAt: serverTimestamp()
-        };
-
         try {
             submitButton.disabled = true;
-            submitButton.textContent = "جاري نشر البلاغ...";
 
-            // إنشاء معرف للبلاغ
-            const reportRef = doc(collection(db, "reports"));
+            let reportId = pendingImageReportId;
 
-            // تجهيز عملية الحفظ
-            const batch = writeBatch(db);
+            if (!reportId) {
+                submitButton.textContent = "جاري نشر البلاغ...";
 
-            // حفظ بيانات البلاغ العامة
-            batch.set(reportRef, report);
+                const formData = new FormData(form);
 
-            // حفظ البريد عند موافقة صاحب البلاغ فقط
-            if (allowEmailContact) {
-                const contactRef = doc(
-                    db,
-                    "reportContacts",
-                    reportRef.id
+                const report = {
+                    report_type: formData.get("reportType"),
+                    title: formData.get("itemName")?.trim() || "",
+                    category: formData.get("category"),
+                    report_date: formData.get("reportDate"),
+                    description: formData.get("description")?.trim() || "",
+                    location: formData.get("location"),
+                    color: null,
+                    allow_email_contact:
+                        formData.get("allowEmailContact") === "on"
+                };
+
+                const createdReport = await apiRequest(
+                    API.reports,
+                    "/reports",
+                    {
+                        method: "POST",
+                        body: JSON.stringify(report)
+                    }
                 );
 
-                batch.set(contactRef, {
-                    email: user.email,
-                    ownerUid: user.uid,
-                    allowEmailContact: true
-                });
+                reportId = createdReport.id;
+
+                // نحفظ رقم البلاغ قبل محاولة رفع الصورة
+                if (selectedImage) {
+                    pendingImageReportId = reportId;
+                }
             }
 
-            // تنفيذ الحفظ
-            await batch.commit();
+            if (selectedImage) {
+                submitButton.textContent = "جاري رفع الصورة...";
 
-            message.textContent = "تم نشر البلاغ بنجاح! 🎉";
+                await uploadReportImage(reportId, selectedImage);
+            }
+
+            // اكتمل النشر ورفع الصورة بنجاح
+            pendingImageReportId = null;
+
+            message.textContent = selectedImage
+                ? "تم نشر البلاغ ورفع الصورة بنجاح! 🎉"
+                : "تم نشر البلاغ بنجاح! 🎉";
+
             message.style.color = "#16834a";
 
             form.reset();
@@ -229,13 +257,10 @@ if (form) {
         } catch (error) {
             console.error("Report error:", error);
 
-            if (error.code === "permission-denied") {
-                message.textContent =
-                    "تعذّر النشر بسبب صلاحيات قاعدة البيانات. راجعي قواعد الحماية.";
-            } else {
-                message.textContent =
-                    "حدث خطأ أثناء نشر البلاغ. حاولي مرة أخرى.";
-            }
+            message.textContent = pendingImageReportId
+                ? "تم إنشاء البلاغ، لكن تعذر رفع الصورة. اختاري الصورة مرة أخرى واضغطي نشر البلاغ لإكمال الرفع دون إنشاء بلاغ جديد."
+                : error.message ||
+                  "حدث خطأ أثناء نشر البلاغ. حاولي مرة أخرى.";
 
             message.style.color = "#c0392b";
 
@@ -245,3 +270,5 @@ if (form) {
         }
     });
 }
+
+checkAuthentication();

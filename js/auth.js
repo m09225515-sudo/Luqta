@@ -1,11 +1,5 @@
 
-import { auth } from "./firebase.js";
-
-import {
-    createUserWithEmailAndPassword,
-    signInWithEmailAndPassword,
-    updateProfile
-} from "https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js";
+import { API, apiRequest } from "./api.js";
 
 // =====================================
 // عناصر الصفحة
@@ -29,8 +23,6 @@ const loginTab = document.getElementById("login-tab");
 // وجهة التحويل بعد تسجيل الدخول
 // =====================================
 
-// نسمح بالعودة إلى صفحة الإبلاغ فقط.
-// أي قيمة أخرى تحول المستخدم إلى الرئيسية.
 const redirectParameter =
     new URLSearchParams(window.location.search).get("redirect");
 
@@ -97,37 +89,51 @@ loginTab.addEventListener("click", () => {
 });
 
 // =====================================
-// ترجمة أخطاء Firebase
+// ترجمة أخطاء الخادم
 // =====================================
 
-function getArabicError(errorCode) {
-    const errors = {
-        "auth/email-already-in-use":
-            "هذا البريد الإلكتروني مسجل بالفعل.",
+function getArabicError(error) {
+    const detail = error.message || "";
 
-        "auth/invalid-email":
-            "البريد الإلكتروني غير صحيح.",
+    if (
+        detail.includes("already") ||
+        detail.includes("registered") ||
+        detail.includes("مسجل")
+    ) {
+        return "هذا البريد الإلكتروني مسجل بالفعل.";
+    }
 
-        "auth/weak-password":
-            "كلمة المرور ضعيفة، استخدمي 6 أحرف على الأقل.",
+    if (
+        detail.includes("Invalid") ||
+        detail.includes("incorrect") ||
+        detail.includes("كلمة المرور") ||
+        detail.includes("credentials")
+    ) {
+        return "البريد الإلكتروني أو كلمة المرور غير صحيحة.";
+    }
 
-        "auth/user-not-found":
-            "لا يوجد حساب بهذا البريد الإلكتروني.",
+    if (
+        detail.includes("Email") ||
+        detail.includes("email")
+    ) {
+        return "البريد الإلكتروني غير صحيح.";
+    }
 
-        "auth/wrong-password":
-            "كلمة المرور غير صحيحة.",
+    if (
+        detail.includes("password") ||
+        detail.includes("Password")
+    ) {
+        return "كلمة المرور يجب أن تحتوي على 8 أحرف على الأقل.";
+    }
 
-        "auth/invalid-credential":
-            "البريد الإلكتروني أو كلمة المرور غير صحيحة.",
+    if (
+        detail.includes("fetch") ||
+        detail.includes("NetworkError")
+    ) {
+        return "تعذر الاتصال بالخادم، تأكدي من تشغيل الخدمات.";
+    }
 
-        "auth/too-many-requests":
-            "محاولات كثيرة، حاولي مرة أخرى لاحقاً.",
-
-        "auth/network-request-failed":
-            "تأكدي من اتصالك بالإنترنت."
-    };
-
-    return errors[errorCode] || "حدث خطأ، حاولي مرة أخرى.";
+    return detail || "حدث خطأ، حاولي مرة أخرى.";
 }
 
 // =====================================
@@ -146,6 +152,11 @@ form.addEventListener("submit", async (event) => {
         return;
     }
 
+    if (currentMode === "signup" && password.length < 8) {
+        showMessage("كلمة المرور يجب أن تحتوي على 8 أحرف على الأقل.");
+        return;
+    }
+
     submitButton.disabled = true;
     submitButton.textContent = "يرجى الانتظار...";
 
@@ -153,17 +164,22 @@ form.addEventListener("submit", async (event) => {
 
     try {
         if (currentMode === "signup") {
+            await apiRequest(API.users, "/register", {
+                method: "POST",
+                body: JSON.stringify({
+                    full_name: name,
+                    email,
+                    password
+                })
+            });
 
-            // إنشاء حساب جديد
-            const result = await createUserWithEmailAndPassword(
-                auth,
-                email,
-                password
-            );
-
-            // حفظ اسم المستخدم في الملف الشخصي
-            await updateProfile(result.user, {
-                displayName: name
+            // تسجيل الدخول بعد إنشاء الحساب للحصول على الجلسة
+            await apiRequest(API.users, "/login", {
+                method: "POST",
+                body: JSON.stringify({
+                    email,
+                    password
+                })
             });
 
             showMessage(
@@ -172,13 +188,13 @@ form.addEventListener("submit", async (event) => {
             );
 
         } else {
-
-            // تسجيل الدخول
-            await signInWithEmailAndPassword(
-                auth,
-                email,
-                password
-            );
+            await apiRequest(API.users, "/login", {
+                method: "POST",
+                body: JSON.stringify({
+                    email,
+                    password
+                })
+            });
 
             showMessage(
                 "تم تسجيل الدخول بنجاح! جاري تحويلك...",
@@ -186,20 +202,15 @@ form.addEventListener("submit", async (event) => {
             );
         }
 
-        // العودة إلى الصفحة المطلوبة
-        // أو الرئيسية إذا لم توجد وجهة محددة
         setTimeout(() => {
             window.location.href = redirectAfterAuth;
         }, 1200);
 
     } catch (error) {
-
         console.error("Authentication error:", error);
-
-        showMessage(getArabicError(error.code));
+        showMessage(getArabicError(error));
 
     } finally {
-
         submitButton.disabled = false;
 
         submitButton.textContent =

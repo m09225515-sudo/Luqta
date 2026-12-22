@@ -1,0 +1,55 @@
+
+services:
+  users-service:
+    build:
+      context: ./backend
+      dockerfile: users_service/Dockerfile
+    container_name: luqta-users
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: ${DATABASE_URL_DOCKER}
+    ports:
+      - "8001:8001"
+    networks:
+      - luqta-network
+    restart: unless-stopped
+
+  reports-service:
+    build:
+      context: ./backend
+      dockerfile: reports_service/Dockerfile
+    container_name: luqta-reports
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: ${DATABASE_URL_DOCKER}
+      USERS_SERVICE_URL: http://users-service:8001
+    ports:
+      - "8002:8002"
+    volumes:
+      - ./backend/uploads:/app/uploads
+    networks:
+      - luqta-network
+    restart: unless-stopped
+
+  matching-service:
+    build:
+      context: ./backend
+      dockerfile: matching_service/Dockerfile
+    container_name: luqta-matching
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: ${DATABASE_URL_DOCKER}
+      REPORTS_SERVICE_URL: http://reports-service:8002
+    ports:
+      - "8003:8003"
+    networks:
+      - luqta-network
+    restart: unless-stopped
+
+networks:
+  luqta-network:
+    external: true
+    name: luqta-network

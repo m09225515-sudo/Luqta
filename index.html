@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -5,13 +6,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>لُقطة | Luqta</title>
     <meta name="description" content="منصة ذكية للمفقودات والموجودات - كلية تقنية المعلومات، جامعة مصراتة">
-    <meta name="theme-color" content="#7555DC">
+    <meta name="theme-color" content="#087F6A">
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 
     <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/favorites.css">
 </head>
 
 <body>
@@ -39,6 +41,19 @@
                 <button id="theme-toggle" class="theme-toggle" type="button" aria-label="تغيير المظهر">
                     <span id="theme-icon" aria-hidden="true">☾</span>
                 </button>
+
+                <button
+                    id="favorites-toggle"
+                    class="favorites-toggle"
+                    type="button"
+                    aria-label="عرض المفضلة"
+                    aria-pressed="false"
+                >
+                    <span aria-hidden="true">♡</span>
+                    <span class="favorites-label">المفضلة</span>
+                    <span id="favorites-count">0</span>
+                </button>
+
                 <a href="auth.html" class="login-btn">تسجيل الدخول</a>
                 <a href="auth.html" class="signup-btn">إنشاء حساب</a>
             </div>
@@ -89,6 +104,39 @@
                     <div class="hero-note">
                         <span aria-hidden="true">✦</span>
                         معاً نعيد الأشياء لأصحابها
+                    </div>
+                </div>
+
+                <div class="hero-visual hero-decoration" aria-label="تصميم زخرفي لهوية لُقطة">
+                    <div class="decor-orbit orbit-one"></div>
+                    <div class="decor-orbit orbit-two"></div>
+
+                    <div class="decor-circle circle-one"></div>
+                    <div class="decor-circle circle-two"></div>
+                    <div class="decor-circle circle-three"></div>
+
+                    <div class="decor-center">
+                        <span class="decor-pin">⌖</span>
+                        <span class="decor-title">لُقطة</span>
+                        <span class="decor-subtitle">كل غرض له حكاية.. ونهاية سعيدة</span>
+                        <div class="decor-line"></div>
+                        <div class="decor-dots">✦　•　✧</div>
+                    </div>
+
+                    <div class="hero-floating-card hero-card-top">
+                        <span class="floating-icon">✓</span>
+                        <span>
+                            <strong>تم العثور عليه</strong>
+                            <small>ساعدنا في إعادته لصاحبه</small>
+                        </span>
+                    </div>
+
+                    <div class="hero-floating-card hero-card-bottom">
+                        <span class="floating-icon">⌕</span>
+                        <span>
+                            <strong>مطابقة ذكية</strong>
+                            <small>نقرّب المسافة بين المفقود والموجود</small>
+                        </span>
                     </div>
                 </div>
             </div>
@@ -182,9 +230,11 @@
                     تساعدك المطابقة الذكية في العثور على بلاغات مشابهة لغرضك المفقود.
                 </p>
 
-                <a href="#found" class="primary-btn">
-                    اكتشف الأغراض الموجودة <span aria-hidden="true">←</span>
-                </a>
+                <button id="load-matches-btn" class="primary-btn" type="button">
+                    اكتشف المطابقات الذكية <span aria-hidden="true">←</span>
+                </button>
+
+                <div id="matching-results" aria-live="polite"></div>
             </div>
         </section>
     </main>
@@ -204,5 +254,6 @@
 
     <script type="module" src="js/main.js"></script>
     <script type="module" src="js/session.js"></script>
+    <script type="module" src="js/matching.js"></script>
 </body>
 </html>

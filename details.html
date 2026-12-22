@@ -18,28 +18,28 @@
 
     <style>
         :root {
-            --primary: #7555DC;
-            --primary-dark: #6042C5;
-            --primary-light: #A68BFF;
-            --lavender: #F0EBFF;
-            --background: #FBFAFF;
+            --primary: #087F6A;
+            --primary-dark: #066653;
+            --primary-light: #45B69C;
+            --lavender: #E5F1EC;
+            --background: #F7F5EF;
             --surface: #FFFFFF;
-            --text: #292341;
-            --muted: #858099;
-            --border: #EBE7F5;
-            --shadow: 0 12px 35px rgba(54, 38, 105, .07);
+            --text: #172B3A;
+            --muted: #718078;
+            --border: #E5EAE4;
+            --shadow: 0 12px 35px rgba(23, 43, 58, .07);
         }
 
         [data-theme="dark"] {
-            --primary: #A58AFF;
-            --primary-dark: #8D70EF;
-            --primary-light: #C0AEFF;
-            --lavender: #302849;
-            --background: #171526;
-            --surface: #222036;
-            --text: #F6F2FF;
-            --muted: #AAA4BF;
-            --border: #39344F;
+            --primary: #45B69C;
+            --primary-dark: #329A82;
+            --primary-light: #79CFB7;
+            --lavender: #29443F;
+            --background: #14232B;
+            --surface: #1D3039;
+            --text: #F7F5EF;
+            --muted: #B1C0B9;
+            --border: #354A50;
             --shadow: 0 12px 35px rgba(0, 0, 0, .2);
         }
 
@@ -115,6 +115,26 @@
             transition: background .3s ease, color .3s ease;
         }
 
+        /* صورة البلاغ */
+        .details-image-section {
+            margin: 0 0 25px;
+            padding-bottom: 25px;
+            text-align: center;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .details-report-image {
+            display: block;
+            width: 100%;
+            max-width: 450px;
+            max-height: 350px;
+            height: auto;
+            object-fit: contain;
+            margin: 0 auto;
+            border-radius: 15px;
+            border: 1px solid var(--border);
+        }
+
         .item-header {
             display: flex;
             align-items: center;
@@ -151,13 +171,13 @@
         }
 
         .lost-type {
-            color: #d35b70;
-            background: rgba(211, 91, 112, .12);
+            color: #C6534D;
+            background: rgba(198, 83, 77, .12);
         }
 
         .found-type {
-            color: #23865a;
-            background: rgba(35, 134, 90, .12);
+            color: #087F6A;
+            background: rgba(8, 127, 106, .12);
         }
 
         .details-section {
@@ -228,7 +248,7 @@
         }
 
         .error-message {
-            color: #d35b70;
+            color: #C6534D;
         }
 
         @media (max-width: 600px) {
@@ -242,6 +262,11 @@
 
             .details-card {
                 padding: 20px;
+            }
+
+            .details-report-image {
+                max-width: 100%;
+                max-height: 280px;
             }
 
             .item-icon {

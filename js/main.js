@@ -1,12 +1,4 @@
-
-import { db } from "./firebase.js";
-
-import {
-    collection,
-    getDocs,
-    query,
-    where
-} from "https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js";
+import { API, apiRequest } from "./api.js";
 
 const lostContainer = document.getElementById("lost-reports-container");
 const foundContainer = document.getElementById("found-reports-container");
@@ -14,9 +6,14 @@ const foundContainer = document.getElementById("found-reports-container");
 const searchInput = document.getElementById("home-search");
 const searchButton = document.getElementById("search-btn");
 
-let allReports = [];
+const favoritesButton = document.getElementById("favorites-toggle");
+const favoritesCount = document.getElementById("favorites-count");
 
-// ترجمة التصنيفات
+let allReports = [];
+let showingFavorites = false;
+
+const FAVORITES_KEY = "luqta-favorites";
+
 const categories = {
     electronics: "إلكترونيات",
     cards: "بطاقات وهويات",
@@ -27,7 +24,6 @@ const categories = {
     other: "أخرى"
 };
 
-// رموز تقريبية للأغراض
 function getItemEmoji(category) {
     const emojis = {
         electronics: "📱",
@@ -42,7 +38,36 @@ function getItemEmoji(category) {
     return emojis[category] || "📦";
 }
 
-// إنشاء عنصر نصي بأمان
+function getFavorites() {
+    try {
+        const saved = JSON.parse(
+            localStorage.getItem(FAVORITES_KEY) || "[]"
+        );
+
+        return Array.isArray(saved) ? saved.map(String) : [];
+    } catch (error) {
+        console.warn("تعذر قراءة المفضلة:", error);
+        return [];
+    }
+}
+
+function saveFavorites(favorites) {
+    try {
+        localStorage.setItem(
+            FAVORITES_KEY,
+            JSON.stringify(favorites)
+        );
+    } catch (error) {
+        alert("تعذر حفظ المفضلة في المتصفح.");
+    }
+}
+
+function updateFavoritesCount() {
+    if (favoritesCount) {
+        favoritesCount.textContent = getFavorites().length;
+    }
+}
+
 function createTextElement(tag, className, text) {
     const element = document.createElement(tag);
     element.className = className;
@@ -50,7 +75,61 @@ function createTextElement(tag, className, text) {
     return element;
 }
 
-// تجهيز بطاقة البلاغ
+function createFavoriteButton(report) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "favorite-button";
+
+    const reportId = String(report.id);
+
+    function updateButton() {
+        const isFavorite = getFavorites().includes(reportId);
+
+        button.classList.toggle("is-favorite", isFavorite);
+        button.textContent = isFavorite ? "♥" : "♡";
+        button.setAttribute(
+            "aria-label",
+            isFavorite ? "إزالة من المفضلة" : "إضافة إلى المفضلة"
+        );
+        button.title = isFavorite
+            ? "إزالة من المفضلة"
+            : "إضافة إلى المفضلة";
+    }
+
+    button.addEventListener("click", event => {
+        event.preventDefault();
+        event.stopPropagation();
+
+        let favorites = getFavorites();
+        const wasFavorite = favorites.includes(reportId);
+
+        if (wasFavorite) {
+            favorites = favorites.filter(id => id !== reportId);
+        } else {
+            favorites.push(reportId);
+        }
+
+        saveFavorites(favorites);
+        updateFavoritesCount();
+
+        alert(
+            wasFavorite
+                ? "تمت إزالة البلاغ من المفضلة."
+                : "تمت إضافة البلاغ إلى المفضلة ❤️"
+        );
+
+        if (showingFavorites) {
+            searchReports(false);
+        } else {
+            updateButton();
+        }
+    });
+
+    updateButton();
+
+    return button;
+}
+
 function createReportCard(report) {
     const card = document.createElement("article");
     card.className = "report-card";
@@ -58,7 +137,7 @@ function createReportCard(report) {
     const image = document.createElement("div");
     image.className = "report-image";
 
-    const isLost = report.type === "lost";
+    const isLost = report.report_type === "lost";
 
     image.classList.add(
         isLost ? "phone-image" : "card-image"
@@ -70,13 +149,39 @@ function createReportCard(report) {
         isLost ? "مفقود" : "موجود"
     );
 
-    const emoji = createTextElement(
-        "span",
-        "item-emoji",
-        getItemEmoji(report.category)
-    );
+    image.appendChild(typeBadge);
+    image.appendChild(createFavoriteButton(report));
 
-    image.append(typeBadge, emoji);
+    if (report.image_path) {
+        const reportImage = document.createElement("img");
+
+        reportImage.src = `${API.reports}${report.image_path}`;
+        reportImage.alt = report.title || "صورة الغرض";
+        reportImage.className = "report-photo";
+        reportImage.loading = "lazy";
+
+        reportImage.onerror = function () {
+            reportImage.remove();
+
+            image.appendChild(
+                createTextElement(
+                    "span",
+                    "item-emoji",
+                    getItemEmoji(report.category)
+                )
+            );
+        };
+
+        image.appendChild(reportImage);
+    } else {
+        image.appendChild(
+            createTextElement(
+                "span",
+                "item-emoji",
+                getItemEmoji(report.category)
+            )
+        );
+    }
 
     const info = document.createElement("div");
     info.className = "report-info";
@@ -93,7 +198,7 @@ function createReportCard(report) {
     const date = createTextElement(
         "span",
         "",
-        report.reportDate || "تاريخ غير محدد"
+        report.report_date || "تاريخ غير محدد"
     );
 
     meta.append(category, date);
@@ -101,7 +206,7 @@ function createReportCard(report) {
     const title = createTextElement(
         "h3",
         "",
-        report.itemName || "غرض بدون اسم"
+        report.title || "غرض بدون اسم"
     );
 
     const description = createTextElement(
@@ -113,15 +218,14 @@ function createReportCard(report) {
     const location = document.createElement("div");
     location.className = "report-location";
 
-    const locationIcon = createTextElement("span", "", "📍");
-
-    const locationName = createTextElement(
-        "span",
-        "",
-        report.location || "الموقع غير محدد"
+    location.append(
+        createTextElement("span", "", "📍"),
+        createTextElement(
+            "span",
+            "",
+            report.location || "الموقع غير محدد"
+        )
     );
-
-    location.append(locationIcon, locationName);
 
     const link = document.createElement("a");
     link.className = "report-link";
@@ -134,19 +238,29 @@ function createReportCard(report) {
     return card;
 }
 
-// عرض البلاغات في الصفحة
 function displayReports(reports) {
     if (!lostContainer || !foundContainer) return;
 
     lostContainer.replaceChildren();
     foundContainer.replaceChildren();
 
+    if (showingFavorites && reports.length === 0) {
+        const emptyMessage = createTextElement(
+            "p",
+            "loading-message favorites-empty-message",
+            "♡ قائمة المفضلة فارغة حالياً. اضغط على رمز القلب في أي بلاغ لإضافته إلى مفضلتك."
+        );
+
+        lostContainer.appendChild(emptyMessage);
+        return;
+    }
+
     const lostReports = reports.filter(
-        report => report.type === "lost"
+        report => report.report_type === "lost"
     );
 
     const foundReports = reports.filter(
-        report => report.type === "found"
+        report => report.report_type === "found"
     );
 
     if (lostReports.length === 0) {
@@ -154,7 +268,9 @@ function displayReports(reports) {
             createTextElement(
                 "p",
                 "loading-message",
-                "لا توجد بلاغات مفقودات مطابقة حالياً."
+                showingFavorites
+                    ? "لا توجد بلاغات مفضلة ضمن المفقودات."
+                    : "لا توجد بلاغات مفقودات مطابقة حالياً."
             )
         );
     } else {
@@ -168,7 +284,9 @@ function displayReports(reports) {
             createTextElement(
                 "p",
                 "loading-message",
-                "لا توجد بلاغات موجودات مطابقة حالياً."
+                showingFavorites
+                    ? "لا توجد بلاغات مفضلة ضمن الموجودات."
+                    : "لا توجد بلاغات موجودات مطابقة حالياً."
             )
         );
     } else {
@@ -178,25 +296,14 @@ function displayReports(reports) {
     }
 }
 
-// الانتقال تلقائياً إلى قسم نتائج البحث
 function scrollToSearchResults(reports) {
     const hasLostReports = reports.some(
-        report => report.type === "lost"
+        report => report.report_type === "lost"
     );
 
-    const hasFoundReports = reports.some(
-        report => report.type === "found"
+    const targetSection = document.getElementById(
+        hasLostReports ? "lost" : "found"
     );
-
-    let targetSection;
-
-    if (hasLostReports) {
-        targetSection = document.getElementById("lost");
-    } else if (hasFoundReports) {
-        targetSection = document.getElementById("found");
-    } else {
-        targetSection = document.getElementById("lost");
-    }
 
     if (targetSection) {
         targetSection.scrollIntoView({
@@ -206,94 +313,116 @@ function scrollToSearchResults(reports) {
     }
 }
 
-// ترتيب البلاغات من الأحدث إلى الأقدم
 function sortReports(reports) {
     return reports.sort((a, b) => {
-        const dateA = a.createdAt?.toMillis
-            ? a.createdAt.toMillis()
+        const dateA = a.created_at
+            ? new Date(a.created_at).getTime()
             : 0;
 
-        const dateB = b.createdAt?.toMillis
-            ? b.createdAt.toMillis()
+        const dateB = b.created_at
+            ? new Date(b.created_at).getTime()
             : 0;
 
         return dateB - dateA;
     });
 }
 
-// تحميل البلاغات من Firestore
 async function loadReports() {
     if (!lostContainer || !foundContainer) return;
 
     try {
-        const reportsQuery = query(
-            collection(db, "reports"),
-            where("status", "==", "active")
+        const data = await apiRequest(
+            API.reports,
+            "/reports"
         );
 
-        const snapshot = await getDocs(reportsQuery);
-
-        allReports = snapshot.docs.map(document => ({
-            id: document.id,
-            ...document.data()
-        }));
+        allReports = (data?.reports || []).filter(
+            report => report.status === "active"
+        );
 
         allReports = sortReports(allReports);
 
+        updateFavoritesCount();
         displayReports(allReports);
 
     } catch (error) {
         console.error("Error loading reports:", error);
 
         const errorMessage =
-            error.code === "permission-denied"
-                ? "لا توجد صلاحية لقراءة البلاغات. راجعي قواعد Firestore."
-                : "تعذر تحميل البلاغات. تأكدي من الاتصال بقاعدة البيانات.";
+            "تعذر تحميل البلاغات. تأكدي من تشغيل خدمة البلاغات والاتصال بالخادم.";
 
         lostContainer.textContent = errorMessage;
         foundContainer.textContent = errorMessage;
     }
 }
 
-// البحث في البلاغات
 function searchReports(shouldScroll = false) {
     if (!searchInput) return;
 
     const searchText = searchInput.value.trim().toLowerCase();
+    const favoriteIds = getFavorites();
 
-    if (!searchText) {
-        displayReports(allReports);
-        return;
+    let filteredReports = showingFavorites
+        ? allReports.filter(report =>
+            favoriteIds.includes(String(report.id))
+        )
+        : [...allReports];
+
+    if (searchText) {
+        filteredReports = filteredReports.filter(report => {
+            const searchableText = [
+                report.title,
+                report.description,
+                report.location,
+                categories[report.category],
+                report.category
+            ].join(" ").toLowerCase();
+
+            return searchableText.includes(searchText);
+        });
     }
-
-    const filteredReports = allReports.filter(report => {
-        const searchableText = [
-            report.itemName,
-            report.description,
-            report.location,
-            categories[report.category],
-            report.category
-        ].join(" ").toLowerCase();
-
-        return searchableText.includes(searchText);
-    });
 
     displayReports(filteredReports);
 
-    // الانتقال للنتائج عند الضغط على زر البحث أو Enter فقط
     if (shouldScroll) {
         scrollToSearchResults(filteredReports);
     }
 }
 
-// تشغيل البحث عند الضغط على الزر
+if (favoritesButton) {
+    favoritesButton.addEventListener("click", () => {
+        showingFavorites = !showingFavorites;
+
+        favoritesButton.classList.toggle(
+            "active",
+            showingFavorites
+        );
+
+        favoritesButton.setAttribute(
+            "aria-pressed",
+            String(showingFavorites)
+        );
+
+        const label = favoritesButton.querySelector(
+            ".favorites-label"
+        );
+
+        if (label) {
+            label.textContent = showingFavorites
+                ? "عرض كل البلاغات"
+                : "المفضلة";
+        }
+
+        searchReports(true);
+    });
+}
+
 if (searchButton) {
     searchButton.addEventListener("click", () => {
         searchReports(true);
     });
 }
 
-// البحث المباشر أثناء الكتابة
 if (searchInput) {
     searchInput.addEventListener("input", () => {
         searchReports(false);
@@ -307,16 +436,11 @@ if (searchInput) {
     });
 }
 
-// =====================================
-// DARK MODE / LIGHT MODE
-// =====================================
-
 const themeToggle = document.getElementById("theme-toggle");
 const themeIcon = document.getElementById("theme-icon");
 
 const THEME_KEY = "luqta-theme";
 
-// تطبيق الوضع وتحديث رمز الزر
 function applyTheme(theme) {
     const selectedTheme = theme === "dark" ? "dark" : "light";
 
@@ -347,7 +471,6 @@ function applyTheme(theme) {
     }
 }
 
-// استرجاع الوضع المحفوظ
 function getSavedTheme() {
     try {
         return localStorage.getItem(THEME_KEY) || "light";
@@ -357,7 +480,6 @@ function getSavedTheme() {
     }
 }
 
-// حفظ الوضع المختار
 function saveTheme(theme) {
     try {
         localStorage.setItem(THEME_KEY, theme);
@@ -366,10 +488,8 @@ function saveTheme(theme) {
     }
 }
 
-// تشغيل الوضع المحفوظ عند فتح الصفحة
 applyTheme(getSavedTheme());
 
-// تشغيل زر التبديل
 if (themeToggle) {
     themeToggle.addEventListener("click", event => {
         event.preventDefault();
@@ -383,9 +503,7 @@ if (themeToggle) {
         applyTheme(newTheme);
         saveTheme(newTheme);
     });
-} else {
-    console.warn("لم يتم العثور على زر تغيير المظهر: theme-toggle");
 }
 
-// بدء تحميل البلاغات
+updateFavoritesCount();
 loadReports();

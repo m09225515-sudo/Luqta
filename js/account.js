@@ -1,19 +1,4 @@
-
-import { auth, db } from "./firebase.js";
-
-import {
-    onAuthStateChanged
-} from "https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js";
-
-import {
-    collection,
-    query,
-    where,
-    getDocs,
-    doc,
-    updateDoc,
-    deleteDoc
-} from "https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js";
+import { API, apiRequest } from "./api.js";
 
 const accountName = document.getElementById("account-name");
 const accountEmail = document.getElementById("account-email");
@@ -21,8 +6,10 @@ const userAvatar = document.getElementById("user-avatar");
 const reportCount = document.getElementById("report-count");
 const reportsContainer = document.getElementById("my-reports-container");
 
+let currentUser = null;
+
 function showUserInfo(user) {
-    const name = user.displayName || "مستخدم لُقطة";
+    const name = user.full_name || "مستخدم لُقطة";
 
     accountName.textContent = name;
     accountEmail.textContent = user.email || "لا يوجد بريد إلكتروني";
@@ -53,8 +40,33 @@ function createActionButton(text, background, onClick) {
     return button;
 }
 
+// رفع صورة جديدة للبلاغ
+async function uploadNewReportImage(reportId, imageFile) {
+    const formData = new FormData();
+    formData.append("image", imageFile);
+
+    const response = await fetch(
+        `${API.reports}/reports/${reportId}/image`,
+        {
+            method: "POST",
+            credentials: "include",
+            body: formData
+        }
+    );
+
+    const data = await response.json().catch(() => null);
+
+    if (!response.ok) {
+        throw new Error(
+            data?.detail || "تعذر رفع الصورة الجديدة."
+        );
+    }
+
+    return data;
+}
+
 // إنشاء بطاقة البلاغ
-function createReportCard(report, reportId) {
+function createReportCard(report) {
     const card = document.createElement("article");
 
     card.style.cssText = `
@@ -67,15 +79,15 @@ function createReportCard(report, reportId) {
         transition: background 0.3s ease, color 0.3s ease;
     `;
 
-    const typeLabel = report.type === "lost"
+    const typeLabel = report.report_type === "lost"
         ? "غرض مفقود"
         : "غرض موجود";
 
-    const typeColor = report.type === "lost"
+    const typeColor = report.report_type === "lost"
         ? "#d35b70"
         : "#23865a";
 
-    const typeBackground = report.type === "lost"
+    const typeBackground = report.report_type === "lost"
         ? "rgba(211, 91, 112, 0.12)"
         : "rgba(35, 134, 90, 0.12)";
 
@@ -92,7 +104,7 @@ function createReportCard(report, reportId) {
     `;
 
     const title = document.createElement("h3");
-    title.textContent = report.itemName || "بدون اسم";
+    title.textContent = report.title || "بدون اسم";
     title.style.cssText = `
         color: var(--text);
         font-size: 18px;
@@ -132,6 +144,82 @@ function createReportCard(report, reportId) {
         margin-top: 10px;
     `;
 
+    // زر تعديل الصورة يظهر فقط لو البلاغ عنده صورة
+    if (report.image_path) {
+        const imageButton = createActionButton(
+            "تعديل الصورة",
+            "#4776a8",
+            () => {
+                imageInput.click();
+            }
+        );
+
+        const imageInput = document.createElement("input");
+        imageInput.type = "file";
+        imageInput.accept = "image/jpeg,image/png,image/webp";
+        imageInput.hidden = true;
+
+        imageInput.addEventListener("change", async () => {
+            const selectedImage = imageInput.files?.[0];
+
+            if (!selectedImage) return;
+
+            const allowedTypes = [
+                "image/jpeg",
+                "image/png",
+                "image/webp"
+            ];
+
+            if (!allowedTypes.includes(selectedImage.type)) {
+                alert("اختاري صورة بصيغة JPG أو PNG أو WEBP.");
+                imageInput.value = "";
+                return;
+            }
+
+            if (selectedImage.size > 5 * 1024 * 1024) {
+                alert("حجم الصورة يجب ألا يتجاوز 5 ميجابايت.");
+                imageInput.value = "";
+                return;
+            }
+
+            const confirmed = confirm(
+                "هل أنتِ متأكدة من استبدال صورة هذا البلاغ؟"
+            );
+
+            if (!confirmed) {
+                imageInput.value = "";
+                return;
+            }
+
+            imageButton.disabled = true;
+            imageButton.textContent = "جاري رفع الصورة...";
+
+            try {
+                await uploadNewReportImage(
+                    report.id,
+                    selectedImage
+                );
+
+                alert("تم استبدال الصورة بنجاح.");
+                await loadMyReports();
+
+            } catch (error) {
+                console.error("Update report image error:", error);
+
+                alert(
+                    error.message ||
+                    "تعذر استبدال الصورة. حاولي مرة أخرى."
+                );
+
+                imageButton.disabled = false;
+                imageButton.textContent = "تعديل الصورة";
+                imageInput.value = "";
+            }
+        });
+
+        actions.append(imageButton, imageInput);
+    }
+
     const resolveButton = createActionButton(
         "تم حل البلاغ",
         "#23865a",
@@ -145,16 +233,23 @@ function createReportCard(report, reportId) {
             resolveButton.disabled = true;
 
             try {
-                await updateDoc(doc(db, "reports", reportId), {
-                    status: "resolved"
-                });
+                await apiRequest(
+                    API.reports,
+                    `/reports/${report.id}/status`,
+                    {
+                        method: "PATCH",
+                        body: JSON.stringify({
+                            status: "closed"
+                        })
+                    }
+                );
 
                 alert("تم تحديث البلاغ بنجاح.");
-                await loadMyReports(auth.currentUser);
+                await loadMyReports();
 
             } catch (error) {
                 console.error("Resolve report error:", error);
-                alert("تعذر تحديث البلاغ. حاولي مرة أخرى.");
+                alert(error.message || "تعذر تحديث البلاغ. حاولي مرة أخرى.");
                 resolveButton.disabled = false;
             }
         }
@@ -173,14 +268,20 @@ function createReportCard(report, reportId) {
             deleteButton.disabled = true;
 
             try {
-                await deleteDoc(doc(db, "reports", reportId));
+                await apiRequest(
+                    API.reports,
+                    `/reports/${report.id}`,
+                    {
+                        method: "DELETE"
+                    }
+                );
 
                 alert("تم حذف البلاغ بنجاح.");
-                await loadMyReports(auth.currentUser);
+                await loadMyReports();
 
             } catch (error) {
                 console.error("Delete report error:", error);
-                alert("تعذر حذف البلاغ. حاولي مرة أخرى.");
+                alert(error.message || "تعذر حذف البلاغ. حاولي مرة أخرى.");
                 deleteButton.disabled = false;
             }
         }
@@ -194,7 +295,7 @@ function createReportCard(report, reportId) {
 }
 
 // تحميل بلاغات المستخدم
-async function loadMyReports(user) {
+async function loadMyReports() {
     reportsContainer.innerHTML = "";
 
     const loading = document.createElement("div");
@@ -203,18 +304,18 @@ async function loadMyReports(user) {
     reportsContainer.appendChild(loading);
 
     try {
-        const reportsQuery = query(
-            collection(db, "reports"),
-            where("ownerUid", "==", user.uid),
-            where("status", "==", "active")
+        const result = await apiRequest(
+            API.reports,
+            "/reports/my"
         );
 
-        const snapshot = await getDocs(reportsQuery);
+        const reports = (result.reports || [])
+            .filter((report) => report.status === "active");
 
-        reportCount.textContent = snapshot.size;
+        reportCount.textContent = reports.length;
         reportsContainer.innerHTML = "";
 
-        if (snapshot.empty) {
+        if (reports.length === 0) {
             const emptyMessage = document.createElement("div");
             emptyMessage.className = "empty-message";
             emptyMessage.textContent =
@@ -223,20 +324,16 @@ async function loadMyReports(user) {
             return;
         }
 
-        const reports = snapshot.docs.map((document) => ({
-            id: document.id,
-            ...document.data()
-        }));
-
         reports.sort((a, b) => {
-            const dateA = a.createdAt?.toMillis?.() || 0;
-            const dateB = b.createdAt?.toMillis?.() || 0;
+            const dateA = new Date(a.created_at || 0).getTime();
+            const dateB = new Date(b.created_at || 0).getTime();
+
             return dateB - dateA;
         });
 
         reports.forEach((report) => {
             reportsContainer.appendChild(
-                createReportCard(report, report.id)
+                createReportCard(report)
             );
         });
 
@@ -249,19 +346,51 @@ async function loadMyReports(user) {
         const errorMessage = document.createElement("div");
         errorMessage.className = "empty-message";
         errorMessage.textContent =
-            "تعذر تحميل البلاغات. تأكدي من الاتصال بالإنترنت وقواعد Firestore.";
+            "تعذر تحميل البلاغات. تأكدي من الاتصال بالخادم.";
 
         reportsContainer.appendChild(errorMessage);
     }
 }
 
-// متابعة تسجيل الدخول
-onAuthStateChanged(auth, async (user) => {
-    if (!user) {
-        window.location.href = "auth.html";
-        return;
-    }
+// التحقق من جلسة المستخدم
+async function initializeAccount() {
+    try {
+        const result = await apiRequest(
+            API.users,
+            "/me"
+        );
 
-    showUserInfo(user);
-    await loadMyReports(user);
-});
+        if (!result.authenticated || !result.user) {
+            window.location.href = "auth.html";
+            return;
+        }
+
+        currentUser = result.user;
+
+        showUserInfo(currentUser);
+        await loadMyReports();
+
+    } catch (error) {
+        console.error("Account initialization error:", error);
+
+        if (error.message === "Not authenticated") {
+            window.location.href = "auth.html";
+            return;
+        }
+
+        accountName.textContent = "تعذر تحميل الحساب";
+        accountEmail.textContent = "";
+        reportCount.textContent = "—";
+
+        reportsContainer.innerHTML = "";
+
+        const errorMessage = document.createElement("div");
+        errorMessage.className = "empty-message";
+        errorMessage.textContent =
+            "تعذر الاتصال بالخادم. حاولي تحديث الصفحة.";
+
+        reportsContainer.appendChild(errorMessage);
+    }
+}
+
+initializeAccount();

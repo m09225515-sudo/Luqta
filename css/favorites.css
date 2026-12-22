@@ -1,0 +1,83 @@
+
+/* Favorites navigation button */
+.favorites-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 9px 13px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: all var(--transition);
+}
+
+.favorites-toggle:hover,
+.favorites-toggle.active {
+    border-color: var(--primary);
+    color: var(--primary);
+    background: var(--lavender);
+}
+
+.favorites-toggle #favorites-count {
+    min-width: 20px;
+    height: 20px;
+    display: inline-grid;
+    place-items: center;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--primary);
+    color: white;
+    font-size: 10px;
+}
+
+/* Favorite heart on report cards */
+.favorite-button {
+    position: absolute;
+    top: 12px;
+    left: 13px;
+    z-index: 3;
+    width: 36px;
+    height: 36px;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    background: var(--surface);
+    color: var(--muted);
+    font-family: inherit;
+    font-size: 23px;
+    line-height: 1;
+    cursor: pointer;
+    transition: all var(--transition);
+}
+
+.favorite-button:hover {
+    transform: scale(1.1);
+    color: #e34d75;
+    border-color: #e34d75;
+}
+
+.favorite-button.is-favorite {
+    color: #e34d75;
+    border-color: #e34d75;
+    background: var(--surface);
+}
+
+/* Small screens */
+@media (max-width: 600px) {
+    .favorites-toggle {
+        gap: 5px;
+        padding: 8px 9px;
+        font-size: 11px;
+    }
+
+    .favorites-toggle .favorites-label {
+        display: none;
+    }
+}

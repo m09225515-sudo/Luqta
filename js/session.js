@@ -1,16 +1,22 @@
 
-import { auth } from "./firebase.js";
+import { API, apiRequest } from "./api.js";
 
-import {
-    onAuthStateChanged,
-    signOut
-} from "https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js";
+// =====================================
+// تحديث واجهة المستخدم حسب حالة الجلسة
+// =====================================
 
-// متابعة حالة تسجيل الدخول
-onAuthStateChanged(auth, (user) => {
-
+async function updateSessionUI() {
     const loginLinks = document.querySelectorAll(".login-btn");
     const signupLinks = document.querySelectorAll(".signup-btn");
+
+    let user = null;
+
+    try {
+        user = await apiRequest(API.users, "/me");
+    } catch (error) {
+        // المستخدم غير مسجل الدخول أو الجلسة غير صالحة
+        user = null;
+    }
 
     // تحديث زر تسجيل الدخول أو حسابي
     loginLinks.forEach((link) => {
@@ -27,13 +33,21 @@ onAuthStateChanged(auth, (user) => {
     signupLinks.forEach((link) => {
         link.hidden = !!user;
     });
+}
 
-});
+// متابعة حالة الجلسة عند فتح الصفحة
+updateSessionUI();
 
+// =====================================
 // تسجيل الخروج
+// =====================================
+
 window.logoutLuqta = async function () {
     try {
-        await signOut(auth);
+        await apiRequest(API.users, "/logout", {
+            method: "POST"
+        });
+
         window.location.href = "index.html";
 
     } catch (error) {

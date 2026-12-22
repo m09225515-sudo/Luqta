@@ -16,31 +16,33 @@
 
     <style>
         :root {
-            --background: #f8f7fd;
+            --background: #F7F5EF;
             --surface: #ffffff;
-            --text: #292341;
-            --muted: #9289a8;
-            --border: #ebe5fa;
-            --input-bg: #fcfbff;
-            --tabs-bg: #f3efff;
-            --tab-text: #776b96;
-            --shadow: 0 15px 45px #30205b12;
-            --primary: #7552df;
-            --primary-dark: #6040c5;
+            --text: #172B3A;
+            --muted: #718078;
+            --border: #E5EAE4;
+            --input-bg: #FCFCF8;
+            --tabs-bg: #E5F1EC;
+            --tab-text: #527267;
+            --shadow: 0 15px 45px rgba(23, 43, 58, 0.08);
+            --primary: #087F6A;
+            --primary-dark: #066653;
+            --accent: #D9A441;
         }
 
         [data-theme="dark"] {
-            --background: #171526;
-            --surface: #222036;
-            --text: #f6f2ff;
-            --muted: #aaa4bf;
-            --border: #39344f;
-            --input-bg: #29263e;
-            --tabs-bg: #302849;
-            --tab-text: #c0b5df;
-            --shadow: 0 15px 45px rgba(0, 0, 0, 0.2);
-            --primary: #a58aff;
-            --primary-dark: #8d70ef;
+            --background: #14232B;
+            --surface: #1D3039;
+            --text: #F7F5EF;
+            --muted: #B1C0B9;
+            --border: #354A50;
+            --input-bg: #243940;
+            --tabs-bg: #29443F;
+            --tab-text: #C1D7CC;
+            --shadow: 0 15px 45px rgba(0, 0, 0, 0.25);
+            --primary: #45B69C;
+            --primary-dark: #329A82;
+            --accent: #E2B65F;
         }
 
         * {
@@ -75,35 +77,68 @@
         }
 
         .welcome-panel {
-            background: linear-gradient(145deg, #6849d6, #a080f3);
+            background: linear-gradient(145deg, #087F6A, #0C9B80);
             color: white;
             padding: 55px 40px;
             display: flex;
             flex-direction: column;
             justify-content: center;
             text-align: center;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .welcome-panel::before,
+        .welcome-panel::after {
+            content: "";
+            position: absolute;
+            border: 1px solid rgba(255, 255, 255, 0.13);
+            border-radius: 50%;
+            pointer-events: none;
+        }
+
+        .welcome-panel::before {
+            width: 280px;
+            height: 280px;
+            top: -120px;
+            right: -110px;
+        }
+
+        .welcome-panel::after {
+            width: 200px;
+            height: 200px;
+            bottom: -100px;
+            left: -75px;
         }
 
         .welcome-panel .logo {
             font-size: 43px;
             font-weight: 800;
             margin-bottom: 25px;
+            position: relative;
+            z-index: 1;
         }
 
         .welcome-panel h1 {
             font-size: 30px;
             margin-bottom: 15px;
+            position: relative;
+            z-index: 1;
         }
 
         .welcome-panel p {
             font-size: 14px;
             line-height: 2;
-            color: #f1eaff;
+            color: #E5F1EC;
+            position: relative;
+            z-index: 1;
         }
 
         .welcome-icon {
             font-size: 75px;
             margin-top: 30px;
+            position: relative;
+            z-index: 1;
         }
 
         .form-panel {
@@ -181,7 +216,7 @@
 
         .form-group input:focus {
             border-color: var(--primary);
-            box-shadow: 0 0 0 3px rgba(128, 89, 236, 0.12);
+            box-shadow: 0 0 0 3px rgba(8, 127, 106, 0.12);
         }
 
         .submit-btn {
@@ -221,6 +256,10 @@
             font-weight: 700;
         }
 
+        .back-link:hover {
+            color: var(--accent);
+        }
+
         @media (max-width: 700px) {
             .auth-container {
                 grid-template-columns: 1fr;
@@ -256,7 +295,7 @@
 
         <section class="welcome-panel">
             <div class="logo">لُقطة</div>
-            <h1>أهلاً بك في لُقطة 💜</h1>
+            <h1>أهلاً بك في لُقطة 💚</h1>
             <p>
                 مجتمع يساعدك في العثور على أغراضك المفقودة
                 وإعادة الموجودات إلى أصحابها.

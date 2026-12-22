@@ -1,0 +1,16 @@
+.env
+.env.*
+cookies.txt
+cookies2.txt
+
+# Python
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Uploads and local data
+uploads/
+backend/uploads/
+backend/users_service/cookies2.txt
